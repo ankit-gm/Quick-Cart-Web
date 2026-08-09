@@ -4,25 +4,74 @@ import { apiCall } from '../api/client';
 export default function CustomerView() {
   const [activeMobileTab, setActiveMobileTab] = useState('browse'); // 'browse', 'cart', 'orders'
   const [shops, setShops] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [selectedShop, setSelectedShop] = useState(null);
   const [items, setItems] = useState([]);
   const [cart, setCart] = useState([]);
   const [address, setAddress] = useState('');
   const [orders, setOrders] = useState([]);
+  
+  // Geolocation states
+  const [checkingLocation, setCheckingLocation] = useState(true);
+  const [locationError, setLocationError] = useState(false);
+  const [userCoords, setUserCoords] = useState(null);
+
   const [loadingShops, setLoadingShops] = useState(false);
   const [loadingItems, setLoadingItems] = useState(false);
   const [loadingOrders, setLoadingOrders] = useState(false);
 
   useEffect(() => {
-    fetchShops();
+    requestLocation();
+    fetchCategories();
     fetchOrders();
-  }, [categoryFilter]);
+  }, []);
+
+  useEffect(() => {
+    if (userCoords) {
+      fetchShops();
+    }
+  }, [categoryFilter, userCoords]);
+
+  const requestLocation = () => {
+    setCheckingLocation(true);
+    setLocationError(false);
+    if (!navigator.geolocation) {
+      setLocationError(true);
+      setCheckingLocation(false);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setUserCoords({
+          lat: position.coords.latitude,
+          lng: position.coords.longitude
+        });
+        setCheckingLocation(false);
+      },
+      (error) => {
+        console.error("Geolocation error:", error);
+        setLocationError(true);
+        setCheckingLocation(false);
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+    );
+  };
+
+  const fetchCategories = async () => {
+    try {
+      const data = await apiCall('/api/categories');
+      setCategories(data);
+    } catch (e) {
+      console.error(e);
+    }
+  };
 
   const fetchShops = async () => {
+    if (!userCoords) return;
     setLoadingShops(true);
     try {
-      const data = await apiCall(`/api/shops?category=${categoryFilter}`);
+      const data = await apiCall(`/api/shops?category=${categoryFilter}&lat=${userCoords.lat}&lng=${userCoords.lng}`);
       setShops(data);
     } catch (e) {
       console.error(e);
@@ -166,6 +215,47 @@ export default function CustomerView() {
     }
   };
 
+  if (checkingLocation) {
+    return (
+      <section className="view-section active" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '80vh', textAlign: 'center', padding: '2rem' }}>
+        <div style={{
+          border: '4px solid rgba(255, 255, 255, 0.1)',
+          width: '50px',
+          height: '50px',
+          borderRadius: '50%',
+          borderLeftColor: 'var(--primary)',
+          animation: 'customer-spin 1s linear infinite',
+          marginBottom: '1.5rem'
+        }}></div>
+        <style>{`
+          @keyframes customer-spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        `}</style>
+        <h2 style={{ color: 'var(--text-primary)', fontWeight: '600' }}>Acquiring Location</h2>
+        <p style={{ color: 'var(--text-secondary)', marginTop: '0.5rem', fontSize: '0.9rem' }}>QuickShopp requires your device location to load local partner shops under 3km.</p>
+      </section>
+    );
+  }
+
+  if (locationError) {
+    return (
+      <section className="view-section active" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '80vh', textAlign: 'center', padding: '2rem' }}>
+        <div style={{ background: 'rgba(239, 68, 68, 0.1)', color: 'var(--danger)', padding: '1.25rem', borderRadius: '50%', marginBottom: '1.5rem', border: '1px solid rgba(239, 68, 68, 0.2)' }}>
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </div>
+        <h2 style={{ color: 'var(--text-primary)', fontWeight: '600' }}>Location Access Required</h2>
+        <p style={{ color: 'var(--text-secondary)', marginTop: '0.5rem', maxWidth: '440px', marginBottom: '1.5rem', fontSize: '0.9rem', lineHeight: '1.5' }}>
+          Please enable location permissions in your browser's address bar or device settings. Location access is mandatory to view shops within a 3km radius.
+        </p>
+        <button className="btn btn-primary" onClick={requestLocation} style={{ height: '44px', padding: '0 1.5rem' }}>
+          Grant Location Access & Retry
+        </button>
+      </section>
+    );
+  }
+
   return (
     <section id="customer-view" className="view-section active">
       <div className="customer-layout">
@@ -176,10 +266,15 @@ export default function CustomerView() {
             <div id="customer-shops-panel" className={activeMobileTab === 'browse' ? '' : 'mobile-hidden'}>
               <div className="category-bar">
                 <button className={`category-tab ${categoryFilter === 'all' ? 'active' : ''}`} onClick={() => setCategoryFilter('all')}>All Shops</button>
-                <button className={`category-tab ${categoryFilter === 'grocery' ? 'active' : ''}`} onClick={() => setCategoryFilter('grocery')}>Grocery</button>
-                <button className={`category-tab ${categoryFilter === 'food' ? 'active' : ''}`} onClick={() => setCategoryFilter('food')}>Restaurants</button>
-                <button className={`category-tab ${categoryFilter === 'pharmacy' ? 'active' : ''}`} onClick={() => setCategoryFilter('pharmacy')}>Pharmacy</button>
-                <button className={`category-tab ${categoryFilter === 'sweets' ? 'active' : ''}`} onClick={() => setCategoryFilter('sweets')}>Sweets & Bakeries</button>
+                {categories.map(cat => (
+                  <button 
+                    key={cat._id}
+                    className={`category-tab ${categoryFilter === cat._id ? 'active' : ''}`} 
+                    onClick={() => setCategoryFilter(cat._id)}
+                  >
+                    {cat.name}
+                  </button>
+                ))}
               </div>
 
               <h2 className="section-title">
@@ -212,6 +307,9 @@ export default function CustomerView() {
                               <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
                             </svg>
                             {Number(shop.rating || 5.0).toFixed(1)}
+                          </span>
+                          <span style={{ color: 'var(--primary)', fontWeight: '600' }}>
+                            {shop.distance !== undefined ? `${shop.distance.toFixed(1)} km away` : 'Near you'}
                           </span>
                           <span>Free Delivery</span>
                         </div>

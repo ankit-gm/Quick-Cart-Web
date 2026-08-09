@@ -1,0 +1,12 @@
+{
+  "name": "quickshopp-root",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "start": "node start.js",
+    "dev": "node start.js",
+    "frontend": "npm --prefix frontend run dev",
+    "backend": "npm --prefix backend run start",
+    "build": "npm --prefix frontend run build"
+  }
+}

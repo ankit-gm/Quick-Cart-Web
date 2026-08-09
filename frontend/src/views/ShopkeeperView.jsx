@@ -8,6 +8,8 @@ export default function ShopkeeperView({ currentUser }) {
   const [storeCategory, setStoreCategory] = useState('grocery');
   const [storeDesc, setStoreDesc] = useState('');
   const [storeBanner, setStoreBanner] = useState('');
+  const [storeAddress, setStoreAddress] = useState('');
+  const [categories, setCategories] = useState([]);
   
   const [orders, setOrders] = useState([]);
   const [items, setItems] = useState([]);
@@ -18,8 +20,18 @@ export default function ShopkeeperView({ currentUser }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    fetchCategories();
     fetchDashboardData();
   }, []);
+
+  const fetchCategories = async () => {
+    try {
+      const data = await apiCall('/api/categories');
+      setCategories(data);
+    } catch (e) {
+      console.error(e);
+    }
+  };
 
   const fetchDashboardData = async () => {
     setLoading(true);
@@ -36,6 +48,7 @@ export default function ShopkeeperView({ currentUser }) {
       setStoreCategory(userShop.category || 'grocery');
       setStoreDesc(userShop.description || '');
       setStoreBanner(userShop.image || '');
+      setStoreAddress(userShop.address || '');
 
       const userOrders = await apiCall('/api/orders');
       setOrders(userOrders);
@@ -51,20 +64,39 @@ export default function ShopkeeperView({ currentUser }) {
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
-    const payload = {
-      name: storeName,
-      category: storeCategory,
-      description: storeDesc,
-      image: storeBanner || "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&q=80&w=600"
-    };
 
-    try {
-      await apiCall('/api/shops', 'POST', payload);
-      alert("Shop profile details updated successfully!");
-      await fetchDashboardData();
-    } catch (err) {
-      console.error(err);
+    if (!navigator.geolocation) {
+      alert("Your browser does not support Geolocation. Cannot verify shop coordinates.");
+      return;
     }
+
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const payload = {
+          name: storeName,
+          category: storeCategory,
+          description: storeDesc,
+          image: storeBanner || "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&q=80&w=600",
+          address: storeAddress,
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude
+        };
+
+        try {
+          await apiCall('/api/shops', 'POST', payload);
+          alert("Shop profile details and GPS location updated successfully!");
+          await fetchDashboardData();
+        } catch (err) {
+          console.error(err);
+          alert(err.message || "Failed to update store profile.");
+        }
+      },
+      (error) => {
+        console.error("GPS access error:", error);
+        alert("Location access is mandatory to run a shop on QuickShopp! Please enable location permissions in your browser to save.");
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+    );
   };
 
   const handleUpdateOrderStatus = async (orderId, nextStatus) => {
@@ -163,17 +195,28 @@ export default function ShopkeeperView({ currentUser }) {
                 required
                 style={{ width: '100%', padding: '0.75rem', borderRadius: 'var(--radius-sm)', background: '#1e293b', border: '1px solid var(--bg-card-border)', color: 'var(--text-primary)' }}
               >
-                <option value="grocery">Grocery</option>
-                <option value="food">Restaurant</option>
-                <option value="pharmacy">Pharmacy</option>
-                <option value="sweets">Sweets & Bakery</option>
+                {categories.map(cat => (
+                  <option key={cat._id} value={cat._id}>{cat.name}</option>
+                ))}
               </select>
+            </div>
+            <div className="form-group">
+              <label htmlFor="shop-address">Store Address</label>
+              <textarea 
+                id="shop-address" 
+                rows="2" 
+                className="form-control" 
+                value={storeAddress}
+                onChange={(e) => setStoreAddress(e.target.value)}
+                required
+                placeholder="Enter store physical address"
+              ></textarea>
             </div>
             <div className="form-group">
               <label htmlFor="shop-desc">Description</label>
               <textarea 
                 id="shop-desc" 
-                rows="3" 
+                rows="2" 
                 className="form-control" 
                 value={storeDesc}
                 onChange={(e) => setStoreDesc(e.target.value)}
@@ -191,7 +234,7 @@ export default function ShopkeeperView({ currentUser }) {
                 onChange={(e) => setStoreBanner(e.target.value)}
               />
             </div>
-            <button type="submit" className="btn btn-primary btn-full btn-sm">Update Profile</button>
+            <button type="submit" className="btn btn-primary btn-full btn-sm">Update Profile (GPS Verify)</button>
           </form>
         </div>
 
@@ -306,7 +349,7 @@ export default function ShopkeeperView({ currentUser }) {
 
           {/* Product Catalog Directory */}
           <div className="glass-panel">
-            <div className="flex justify-between align-center mb-4" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="flex justify-between align-center mb-4" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
               <h3 style={{ fontSize: '1.25rem', fontWeight: 700 }}>Catalog Directory</h3>
               <button className="btn btn-secondary btn-sm" onClick={handleOpenAddModal}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
