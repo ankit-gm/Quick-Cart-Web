@@ -487,41 +487,30 @@ app.get('/api/shops', async (req, res) => {
       query.category = category;
     }
 
-    if (customerLat !== null && !isNaN(customerLat) && customerLng !== null && !isNaN(customerLng)) {
-      query.location = {
-        $near: {
-          $geometry: {
-            type: "Point",
-            coordinates: [customerLng, customerLat] // [longitude, latitude]
-          },
-          $maxDistance: 3000 // 3km in meters
-        }
-      };
-    }
-
     let shops = await Shop.find(query);
 
-    // If coordinates are provided, calculate and inject distance helper
-    if (customerLat !== null && !isNaN(customerLat) && customerLng !== null && !isNaN(customerLng)) {
-      function getDistance(lat1, lon1, lat2, lon2) {
-        const R = 6371; // km
-        const dLat = (lat2 - lat1) * Math.PI / 180;
-        const dLon = (lon2 - lon1) * Math.PI / 180;
-        const a =
-          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-          Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-          Math.sin(dLon / 2) * Math.sin(dLon / 2);
-        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-        return R * c;
-      }
+    function getDistance(lat1, lon1, lat2, lon2) {
+      const R = 6371; // km
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return R * c;
+    }
 
+    if (customerLat !== null && !isNaN(customerLat) && customerLng !== null && !isNaN(customerLng)) {
       shops = shops.map(shop => {
         const doc = shop.toObject();
         const shopLng = shop.location && shop.location.coordinates ? shop.location.coordinates[0] : 77.2090;
         const shopLat = shop.location && shop.location.coordinates ? shop.location.coordinates[1] : 28.6139;
         doc.distance = getDistance(customerLat, customerLng, shopLat, shopLng);
         return doc;
-      });
+      }).filter(shop => shop.distance <= 3.0); // Strict 3km hyper-local delivery radius
+
+      shops.sort((a, b) => a.distance - b.distance);
     }
 
     res.json(shops);
@@ -529,6 +518,7 @@ app.get('/api/shops', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
 
 // Categories API
 app.get('/api/categories', async (req, res) => {

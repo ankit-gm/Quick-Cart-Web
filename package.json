@@ -8,5 +8,13 @@
     "frontend": "npm --prefix frontend run dev",
     "backend": "npm --prefix backend run start",
     "build": "npm --prefix frontend run build"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^8.5.0",
+    "@capacitor/cli": "^8.5.0",
+    "@capacitor/core": "^8.5.0",
+    "@capacitor/ios": "^8.5.0",
+    "electron": "^43.3.0",
+    "electron-builder": "^26.15.3"
   }
 }
